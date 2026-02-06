@@ -1,0 +1,176 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. COBOL.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+                 SELECT INFILE ASSIGN DD1
+                 ORGANIZATION IS INDEXED
+                 ACCESS IS SEQUENTIAL
+                 RECORD KEY IS K-HOLDER-ID
+                 FILE STATUS IS WS-FS1.
+                 SELECT OUTFILE ASSIGN DD2
+                 ORGANIZATION IS SEQUENTIAL
+                 ACCESS MODE SEQUENTIAL
+                 FILE STATUS WS-FS2.
+       DATA DIVISION.
+       FILE SECTION.
+       FD INFILE.
+       01 INREC.
+           05 K-HOLDER-ID PIC X(5).
+           05 FILLER      PIC X.
+           05 K-POLICY-ID PIC X(5).
+           05 FILLER      PIC X.
+           05 K-DOJ       PIC X(10).
+           05 FILLER      PIC X.
+           05 K-AGENT-CODE PIC X(5).
+           05 FILLER      PIC X(52).
+       FD OUTFILE.
+       01 OUTREC       PIC X(300)
+       WORKING-STORAGE SECTION.
+           EXEC SQL
+             INCLUDE INSDCL
+           END-EXEC.
+           EXEC SQL
+              INCLUDE SQLCA
+           END-EXEC.
+           EXEC SQL
+                    DECLARE CUR1 CURSOR FOR
+                      SELECT POLICY_ID,POLICY_CODE,POLICY_NAME,
+                      TYPE_OF_POLICY,POLICY_AMT,BENIFITS
+                      FROM INSURANCE_POLICY
+           END-EXEC.
+       01 WS-SQLCODE  PIC S9(3) SIGN LEADING SEPARATE.
+       01 WS-FS1       PIC 99.
+       01 WS-FS2       PIC 99.
+       PROCEDURE DIVISION.
+       0000-MAIN-PARA.
+            PERFORM 1000-OPEN-PARA THRU
+                    1000-OPEN-PARA-EXIT.
+            PERFORM 4000-READ-PARA THRU
+                    4000-READ-PARA-EXIT UNTIL WS-FS1 = 10.
+            PERFORM 2000-FETCH-PARA THRU
+                    2000-FETCH-PARA-EXIT UNTIL SQLCODE = 100.
+            PERFORM 3000-CLOSE-PARA THRU
+                    3000-CLOSE-PARA-EXIT.
+            PERFORM 9000-TERM-PARA THRU
+                    9000-TERM-PARA-EXIT.
+       0000-MAIN-PARA-EXIT.
+            EXIT.
+       1000-OPEN-PARA.
+            OPEN INPUT INFILE
+                 EVALUATE TRUE
+                   WHEN WS-FS1 = 0
+                        DISPLAY " OPEN INFILE SUCCESS"
+                   WHEN OTHER
+                        DISPLAY " INFILE UNSUCCESS " WS-FS1
+                 END-EVALUATE
+            OPEN OUTPUT OUTFILE
+                  EVALUATE TRUE
+                    WHEN WS-FS2 = 0
+                         DISPLAY " OPEN OUTFILE SUCCESS"
+                    WHEN OTHER
+                         DISPLAY " OUTFILE UNSUCCESS " WS-FS2
+                  END-EVALUATE
+                  EXEC SQL
+                       OPEN CUR1
+                  END-EXEC.
+            MOVE SQLCODE TO WS-SQLCODE
+            EVALUATE TRUE
+                 WHEN SQLCODE = 0
+                       DISPLAY 'OPEN SUCCESS'
+                 WHEN OTHER
+                       DISPLAY 'OPEN ERROR'  WS-SQLCODE
+            END-EVALUATE.
+       1000-OPEN-PARA-EXIT.
+            EXIT.
+       4000-READ-PARA.
+            READ INFILE
+                 EVALUATE TRUE
+                   WHEN WS-FS1 = 0
+                      DISPLAY " READ SUCCESS "
+                   WHEN WS-FS1 = 10
+                      DISPLAY " READ END REACHED "
+                   WHEN OTHER
+                      DISPLAY " READ FAILS " WS-FS1
+                 END-EVALUATE.
+       4000-READ-PARA-EXIT.
+            EXIT.
+       2000-FETCH-PARA.
+            MOVE LOW-VALUES TO DCLINSURANCE-POLICY
+                    EXEC SQL
+                        FETCH CUR1 INTO
+                     :HV-POLICY-ID,
+                     :HV-POLICY-CODE,
+                     :HV-POLICY-NAME,
+                     :HV-TYPE-OF-POLICY,
+                     :HV-POLICY-AMT,
+                     :HV-BENIFITS
+                    END-EXEC
+            MOVE SQLCODE TO WS-SQLCODE
+            EVALUATE TRUE
+                 WHEN SQLCODE = 0
+                     DISPLAY "FETCH SUCCESS"
+                    PERFORM 2600-WRITE-PARA THRU
+                            2600-WRITE-PARA-EXIT
+                 WHEN SQLCODE = 100
+                      DISPLAY " END REACHED "
+               WHEN OTHER
+                     DISPLAY "ERROR" WS-SQLCODE
+            END-EVALUATE.
+       2000-FETCH-PARA-EXIT.
+            EXIT.
+       2600-WRITE-PARA.
+             STRING HV-POLICY-ID DELIMITED BY SIZE
+               ',' DELIMITED BY SIZE
+              HV-POLICY-CODE DELIMITED BY SIZE
+               ',' DELIMITED BY SIZE
+              HV-POLICY-NAME DELIMITED BY SIZE
+               ',' DELIMITED BY SIZE
+              HV-TYPE-OF-POLICY DELIMITED BY SIZE
+               ',' DELIMITED BY SIZE
+              HV-POLICY-AMT  DELIMITED BY SIZE
+               ',' DELIMITED BY SIZE
+              HV-BENIFITS       DELIMITED BY SIZE
+              END-STRING.
+              INTO OUTREC.
+             WRITE OUTREC.
+             EVALUATE TRUE
+                WHEN WS-FS2 = 0
+                     DISPLAY " WRITE CSV SUCCESS"
+                WHEN OTHER
+                     DISPLAY " WRITE CSV UNSUCCESS" WS-FS2
+                     STOP RUN
+             END-EVALUATE.
+       2600-WRITE-PARA-EXIT.
+            EXIT.
+       3000-CLOSE-PARA.
+            CLOSE INFILE.
+                 EVALUATE TRUE
+                   WHEN WS-FS1 = 0
+                        DISPLAY " CLOSE INFILE SUCCESS"
+                   WHEN OTHER
+                        DISPLAY " CLOSE UNSUCCESS " WS-FS1
+                 END-EVALUATE
+            CLOSE OUTFILE.
+                  EVALUATE TRUE
+                    WHEN WS-FS2 = 0
+                         DISPLAY " CLOSE OUTFILE SUCCESS"
+                    WHEN OTHER
+                         DISPLAY " CLOSE OUTFILE UNSUCCESS " WS-FS2
+                  END-EVALUATE
+                    EXEC SQL
+                        CLOSE CUR1
+                    END-EXEC.
+            EVALUATE TRUE
+                 WHEN SQLCODE = 0
+                       DISPLAY 'CLOSE SUCCESS'
+                 WHEN OTHER
+                       DISPLAY 'CLOSE ERROR'  WS-SQLCODE
+            END-EVALUATE.
+       3000-CLOSE-PARA-EXIT.
+            EXIT.
+       9000-TERM-PARA.
+            EXIT.
+       9000-TERM-PARA-EXIT.
+            STOP RUN.
+
